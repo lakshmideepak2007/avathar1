@@ -112,7 +112,14 @@ def get_supabase():
             "Missing Supabase URL or key. Add [supabase] url and anon_key "
             "(or publishable_key) in Streamlit Cloud Secrets."
         )
-    return create_client(url.strip(), key.strip())
+    url = url.strip()
+    key = key.strip()
+    if key.startswith("sb_secret_") or key.startswith("service_role"):
+        raise ValueError(
+            "A Supabase secret/service-role key was supplied. Use the project's "
+            "sb_publishable_ key or legacy anon key instead. Keep secret keys private."
+        )
+    return create_client(url, key)
 
 
 def show_auth_page():
@@ -273,19 +280,28 @@ try:
         st.error("Supabase secrets are missing or incomplete.")
         st.markdown(
             "In Streamlit Cloud, open **Manage app → Settings → Secrets** "
-            "and add the configuration below. Replace the key placeholder "
-            "with your Supabase publishable key."
+            "and add the configuration below. Use your project's publishable key."
         )
         st.code(
             '[supabase]\n'
-            'url = "https://YOUR_PROJECT_ID.supabase.co"\n'
-            'anon_key = "YOUR_SUPABASE_PUBLISHABLE_KEY"',
+            'url = "https://ggfltbebjiujsgezghef.supabase.co"\n'
+            'anon_key = "YOUR_SB_PUBLISHABLE_KEY"',
             language="toml",
         )
         st.stop()
 
+    SUPABASE_URL = SUPABASE_URL.strip()
+    SUPABASE_KEY = SUPABASE_KEY.strip()
+    if SUPABASE_KEY.startswith("sb_secret_") or SUPABASE_KEY.startswith("service_role"):
+        st.error("Wrong Supabase key type: a secret/service-role key was supplied.")
+        st.info(
+            "Open Supabase → Settings → API Keys and copy the project's "
+            "sb_publishable_ key (or legacy anon key). Never use a secret key here."
+        )
+        st.stop()
+
     # Create the client here so a configuration error can be displayed clearly.
-    supabase = create_client(SUPABASE_URL.strip(), SUPABASE_KEY.strip())
+    supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 except Exception as exc:
     st.error("Supabase setup failed. The details below identify the cause.")
