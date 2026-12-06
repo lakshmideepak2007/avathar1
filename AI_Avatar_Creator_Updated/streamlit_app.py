@@ -99,10 +99,20 @@ h1,h2,h3,h4 { color:#3b176e !important; }
 
 @st.cache_resource
 def get_supabase():
-    """Create the Supabase client from Streamlit secrets."""
-    url = st.secrets["supabase"]["url"]
-    key = st.secrets["supabase"]["anon_key"]
-    return create_client(url, key)
+    """Create the Supabase client, accepting either supported key name."""
+    settings = st.secrets.get("supabase", {})
+    url = settings.get("url") or settings.get("supabase_url")
+    key = (
+        settings.get("anon_key")
+        or settings.get("publishable_key")
+        or settings.get("key")
+    )
+    if not url or not key:
+        raise ValueError(
+            "Missing Supabase URL or key. Add [supabase] url and anon_key "
+            "(or publishable_key) in Streamlit Cloud Secrets."
+        )
+    return create_client(url.strip(), key.strip())
 
 
 def show_auth_page():
@@ -243,17 +253,49 @@ def show_auth_page():
     )
 
 
-# Do not display the application if Supabase configuration is missing.
+# =========================================================
+# SUPABASE CONFIGURATION — SHOW THE REAL CONFIGURATION ERROR
+# =========================================================
+
 try:
-    supabase = get_supabase()
-except Exception:
-    st.error("Supabase is not configured.")
-    st.markdown("""
-    Add your Supabase URL and anon/publishable key under
-    **Streamlit Cloud → App → Settings → Secrets**.
-    See the setup instructions below this code.
-    """)
+    supabase_settings = st.secrets.get("supabase", {})
+    SUPABASE_URL = (
+        supabase_settings.get("url")
+        or supabase_settings.get("supabase_url")
+    )
+    SUPABASE_KEY = (
+        supabase_settings.get("anon_key")
+        or supabase_settings.get("publishable_key")
+        or supabase_settings.get("key")
+    )
+
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        st.error("Supabase secrets are missing or incomplete.")
+        st.markdown(
+            "In Streamlit Cloud, open **Manage app → Settings → Secrets** "
+            "and add the configuration below. Replace the key placeholder "
+            "with your Supabase publishable key."
+        )
+        st.code(
+            '[supabase]\n'
+            'url = "https://YOUR_PROJECT_ID.supabase.co"\n'
+            'anon_key = "YOUR_SUPABASE_PUBLISHABLE_KEY"',
+            language="toml",
+        )
+        st.stop()
+
+    # Create the client here so a configuration error can be displayed clearly.
+    supabase = create_client(SUPABASE_URL.strip(), SUPABASE_KEY.strip())
+
+except Exception as exc:
+    st.error("Supabase setup failed. The details below identify the cause.")
+    st.code(f"{type(exc).__name__}: {exc}")
+    st.info(
+        "Check that the URL is your Supabase Project URL and the key is a "
+        "publishable/anon key. Do not use a service-role or secret key here."
+    )
     st.stop()
+
 
 # The app is protected by the login gate.
 if not st.session_state.get("auth_user"):
